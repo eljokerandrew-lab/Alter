@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101018"><title>ALTER V0.2</title>
+<style>
+:root{--bg:#101018;--panel:#1b1a27;--line:#373448;--gold:#d9b56d;--text:#f6f2ea;--muted:#aaa8bb}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#29223b,#101018 60%);color:var(--text);font-family:system-ui,sans-serif}
+main{max-width:680px;margin:auto;padding:18px 14px 50px}header{display:flex;justify-content:space-between;align-items:center;margin:8px 0 22px}
+.logo{font-size:28px;font-weight:900;letter-spacing:4px;color:var(--gold)}.tag,.muted{color:var(--muted);font-size:12px}
+.card{background:#1b1a27eF;border:1px solid var(--line);border-radius:19px;padding:17px;margin:12px 0}
+h1{font-size:34px;margin:8px 0}h2{font-size:19px;margin:0 0 12px}.gold{color:var(--gold)}
+input,textarea,select{width:100%;background:#11111b;color:var(--text);border:1px solid var(--line);border-radius:11px;padding:12px;margin:6px 0 12px;font:inherit}
+label{font-size:13px;color:#ddd}button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:12px 15px;font-weight:700}
+.primary{background:linear-gradient(120deg,#e2c17d,#b88c4d);color:#17131b;width:100%}.secondary{background:#29283a;color:var(--text);border:1px solid var(--line);width:100%;margin-top:8px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.era{background:#14141f;color:var(--text);border:1px solid var(--line);padding:13px 5px}.era.active{border-color:var(--gold);background:#3a3025}
+.hidden{display:none!important}.post{padding:14px 0;border-bottom:1px solid var(--line)}.post:last-child{border:0}.post p{white-space:pre-wrap;line-height:1.6}.pill{font-size:11px;color:var(--gold)}.notice{background:#30291f;border:1px solid #8e7043;padding:12px;border-radius:12px;font-size:12px;line-height:1.6;color:#e9d6ae}
+</style>
+</head>
+<body><main>
+<header><div><div class="logo">ALTER</div><div class="tag">A WORLD BEYOND YOUR IDENTITY</div></div><span class="pill">V0.2 · ONLINE STARTER</span></header>
+<section id="setup" class="card hidden">
+<h2>ربط قاعدة البيانات</h2><p class="muted">ضع عنوان مشروع Supabase والمفتاح العام anon/publishable هنا. لا تضع service_role key أبداً في المتصفح.</p>
+<label>Project URL</label><input id="url" placeholder="https://xxxx.supabase.co">
+<label>Publishable / anon key</label><input id="key" placeholder="sb_publishable_... أو anon key">
+<button class="primary" onclick="connect()">اتصال</button>
+</section>
+<section id="auth" class="card hidden">
+<h2>الدخول إلى ALTER</h2><label>البريد الإلكتروني</label><input id="email" type="email" placeholder="you@example.com">
+<label>كلمة المرور</label><input id="password" type="password" minlength="8" placeholder="8 أحرف على الأقل">
+<button class="primary" onclick="signup()">إنشاء حساب</button><button class="secondary" onclick="login()">تسجيل الدخول</button>
+<p class="muted" id="authmsg"></p>
+</section>
+<section id="app" class="hidden">
+<div class="card"><div class="pill">IDENTITY ENGINE</div><h1>اختر هويتك.</h1><label>اسم الشخصية</label><input id="charname" maxlength="30" placeholder="حارس النيل">
+<label>العصر</label><div class="grid"><button class="era active" data-era="past" onclick="setEra('past')">𓂀<br>الماضي</button><button class="era" data-era="present" onclick="setEra('present')">🌆<br>الحاضر</button><button class="era" data-era="future" onclick="setEra('future')">✦<br>المستقبل</button></div>
+<label>الحضارة</label><select id="civ"></select><label>الدور</label><input id="role" placeholder="مستكشف، مهندس، كاتب..."><label>نبذة</label><textarea id="bio" rows="2" maxlength="180"></textarea><button class="primary" onclick="saveIdentity()">حفظ الهوية</button>
+</div>
+<div class="card"><div class="pill">CROSS-TIME FEED</div><h2>اترك إشارة في عالمك</h2><textarea id="postbody" rows="3" maxlength="1000" placeholder="ماذا تريد أن تقول؟"></textarea><button class="primary" onclick="publish()">نشر</button></div>
+<div class="card"><h2>آخر المنشورات</h2><div id="feed" class="muted">حمّل المنشورات...</div><button class="secondary" onclick="loadFeed()">تحديث الموجز</button></div>
+<div class="card"><button class="secondary" onclick="logout()">تسجيل الخروج</button></div>
+</section>
+<div id="msg" class="notice hidden"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const worlds={past:["مصر القديمة","روما القديمة","اليونان القديمة","بلاد الرافدين","الفايكنج","حضارة تاريخية أخرى"],present:["المدينة الحديثة","عالم الفن والإبداع","عالم الأعمال","مجتمع المستكشفين"],future:["مدينة فضائية","حضارة بين النجوم","مدينة الذكاء الاصطناعي","مستقبل الأرض","حضارة من ابتكارك"]};
+let sb=null,era="past",user=null;
+const $=id=>document.getElementById(id);
+function note(t){$("msg").textContent=t;$("msg").classList.remove("hidden")}
+function connect(){const u=$("url").value.trim(),k=$("key").value.trim();if(!u||!k)return note("أدخل Project URL والمفتاح العام.");try{sb=window.supabase.createClient(u,k);localStorage.setItem("alter_url",u);localStorage.setItem("alter_key",k);$("setup").classList.add("hidden");$("auth").classList.remove("hidden");void 0;}catch(e){note("تعذر إنشاء الاتصال: "+e.message)}}
+function setEra(v){era=v;document.querySelectorAll(".era").forEach(b=>b.classList.toggle("active",b.dataset.era===v));$("civ").innerHTML=worlds[v].map(x=>`<option>${x}</option>`).join("")}
+async function signup(){if(!sb)return note("اربط Supabase أولاً.");const {data,error}=await sb.auth.signUp({email:$("email").value,password:$("password").value});$("authmsg").textContent=error?error.message:"تم إرسال طلب التسجيل. إذا كان تأكيد البريد مفعلاً، افتح رسالة التأكيد ثم سجّل الدخول."}
+async function login(){if(!sb)return note("اربط Supabase أولاً.");const {data,error}=await sb.auth.signInWithPassword({email:$("email").value,password:$("password").value});if(error){$("authmsg").textContent=error.message;return}user=data.user;showApp()}
+async function logout(){await sb.auth.signOut();user=null;$("app").classList.add("hidden");$("auth").classList.remove("hidden")}
+function showApp(){$("auth").classList.add("hidden");$("setup").classList.add("hidden");$("app").classList.remove("hidden");setEra("past");loadIdentity();loadFeed()}
+async function loadIdentity(){const {data}=await sb.from("identities").select("*").eq("user_id",user.id).maybeSingle();if(data){$("charname").value=data.display_name||"";era=data.era||"past";setEra(era);$("civ").value=data.civilization;$("role").value=data.role||"";$("bio").value=data.bio||""}}
+async function saveIdentity(){const row={user_id:user.id,display_name:$("charname").value.trim(),era,civilization:$("civ").value,role:$("role").value.trim(),bio:$("bio").value.trim()};if(!row.display_name)return note("اكتب اسم الشخصية.");const {error}=await sb.from("identities").upsert(row,{onConflict:"user_id"});note(error?error.message:"تم حفظ هويتك.")}
+async function publish(){const body=$("postbody").value.trim();if(!body)return note("اكتب منشوراً أولاً.");const {data:ident,error:e}=await sb.from("identities").select("display_name,era,civilization").eq("user_id",user.id).single();if(e)return note("احفظ هويتك أولاً.");const {error}=await sb.from("posts").insert({user_id:user.id,body,era:ident.era,civilization:ident.civilization});if(error)return note(error.message);$("postbody").value="";note("تم النشر.");loadFeed()}
+async function loadFeed(){if(!sb)return;const {data,error}=await sb.from("posts").select("id,body,era,civilization,created_at,identities(display_name)").order("created_at",{ascending:false}).limit(40);if(error){$("feed").textContent=error.message;return}if(!data.length){$("feed").textContent="لا توجد منشورات بعد. كن أول من ينشر.";return}$("feed").innerHTML=data.map(p=>`<article class="post"><b>${esc(p.identities?.display_name||"مسافر مجهول")}</b> <span class="pill">${esc(p.civilization)} · ${p.era==="past"?"الماضي":p.era==="present"?"الحاضر":"المستقبل"}</span><p>${esc(p.body)}</p><span class="muted">${new Date(p.created_at).toLocaleString("ar-EG")}</span></article>`).join("")}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+setEra("past");
+const CFG={url:"https://miurfcwrlnqaqtwhctqt.supabase.co",key:"sb_publishable_m4TyJnASrddVjCUyeF24_g_MpvZHo1L"};
+$("url").value=CFG.url;$("key").value=CFG.key;connect();
+(async()=>{try{const {data}=await sb.auth.getSession();if(data&&data.session){user=data.session.user;showApp()}}catch(e){}})();
+</script></body></html>
